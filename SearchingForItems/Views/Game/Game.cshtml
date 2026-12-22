@@ -284,14 +284,13 @@
     </div>
 
     <div class="game-wrapper">
-        <div class="game-area" id="gameField" onclick="onBackgroundClick(event)">
+        <div class="game-area" id="gameField">
             @foreach (var word in Model.Words)
             {
                 <img src="@word.ImageUrl"
                      class="hidden-item"
                      style="top: @word.Top%; left: @word.Left%; width: @word.Width%;"
-                     data-id="@word.Id"
-                     onclick="onItemClick(event, this, '@word.Id')" />
+                     data-id="@word.Id" />
             }
         </div>
         <div class="game-frame"></div>
@@ -344,113 +343,121 @@
     let score = 0;
     let isPaused = false;
     let timeLeft = 60;
-    let totalItems = @Model.Words.Count;
     let foundItems = 0;
-    let timerInterval;
+    let timerInterval = 0;
+    let busy = false;
 
-    async function openWinModal() {
-        await fetch('/Game/AddPointsUser?score=' + score);
+    const field = document.getElementById('gameField');
+    const totalItems = document.querySelectorAll('#gameField .hidden-item').length;
+
+    function openWinModal() {
         const modal = document.getElementById('winModal');
-        const finalScoreSpan = document.getElementById('finalScore');
-        finalScoreSpan.innerText = score;
-        modal.style.display = 'flex';
+        const result = document.getElementById('finalScore');
+
+        if (result) result.textContent = String(score);
+        if (modal) modal.style.display = 'flex';
     }
 
-    function closeWinModal() {
-        const modal = document.getElementById('winModal');
-        modal.style.display = 'none';
-    }
+    field?.addEventListener('click', async (event) => {
+        if (busy || isPaused || timeLeft === 0 || foundItems === totalItems)
+            return;
 
-    async function callControllerProcessClick(isRight) {
+        const item = event.target;
+
+        const isRight = item instanceof HTMLImageElement &&
+            item.classList.contains('hidden-item');
+
+        if (!isRight && item !== field) return;
+        if (isRight && item.classList.contains('found')) return;
+
+        busy = true;
+
         try {
             const response = await fetch('/Game/ProcessClick', {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
+                    'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(isRight)
             });
 
-            if (response.ok) {
-                const data = await response.json();
-                score = data.newScore;
-                document.getElementById('score').innerText = score;
-            }
-        } catch (error) {
-            console.error('Ошибка:', error);
-        }
-    }
+            if (!response.ok)
+                throw new Error('HTTP ' + response.status);
 
-    function checkWinCondition() {
-        if (foundItems === totalItems) {
-            clearInterval(timerInterval);
-            openWinModal();
-        }
-    }
+            const data = await response.json();
 
-    async function onItemClick(event, element, id) {
-        event.stopPropagation();
+            if (timeLeft === 0) return;
 
-        if(isPaused) return;
-        if(element.classList.contains('found')) return;
+            score = data.newScore;
 
-        await callControllerProcessClick(true);
+            const counter = document.getElementById('score');
 
-        element.classList.add('found');
-        document.getElementById('li-' + id).classList.add('word-found');
-        foundItems++;
+            if (counter)
+                counter.textContent = String(score);
 
-        checkWinCondition();
-    }
+            if (isRight) {
+                item.classList.add('found');
 
-    async function onBackgroundClick(event) {
-        if(event.target.id !== 'gameField') return;
-        if(isPaused) return;
-        await callControllerProcessClick(false);
-    }
+                document.getElementById('li-' + item.dataset.id)
+                    ?.classList.add('word-found');
 
-    function startTimer() {
-        if (timerInterval) clearInterval(timerInterval);
+                foundItems++;
 
-        timerInterval = setInterval(function() {
-            if(!isPaused && timeLeft > 0) {
-                timeLeft--;
-                document.getElementById('timer').innerText = timeLeft;
-
-                if (timeLeft === 0) {
+                if (foundItems === totalItems) {
                     clearInterval(timerInterval);
-                    alert("Время вышло! Игра окончена.");
+                    openWinModal();
                 }
             }
-        }, 1000);
-    }
-
-    function togglePause() {
-        isPaused = !isPaused;
-        const pauseModal = document.getElementById('pauseModal');
-
-        pauseModal.style.display = isPaused ? 'flex' : 'none';
-    }
-
-    document.addEventListener('DOMContentLoaded', function() {
-        const musicGame = document.getElementById('bgMenuMusic');
-        const musicGameBtn = document.getElementById('toggleMusic');
-
-        if(musicGame && musicGameBtn) {
-            musicGame.volume = 0.1;
-
-            musicGameBtn.addEventListener('click', function() {
-                if (musicGame.paused) {
-                    musicGame.play();
-                    musicGameBtn.classList.remove('off');
-                } else {
-                    musicGame.pause();
-                    musicGameBtn.classList.add('off');
-                }
-            });
+        }
+        catch (error) {
+            console.error('Ошибка подсчёта очков:', error);
+        }
+        finally {
+            busy = false;
         }
     });
 
-   
-    startTimer();
+    timerInterval = window.setInterval(() => {
+        if (isPaused || timeLeft === 0) return;
+
+        timeLeft--;
+
+        const timer = document.getElementById('timer');
+
+        if (timer)
+            timer.textContent = String(timeLeft);
+
+        if (timeLeft === 0) {
+            clearInterval(timerInterval);
+            alert('Время вышло! Игра окончена.');
+        }
+    }, 1000);
+
+    function togglePause() {
+        const modal = document.getElementById('pauseModal');
+
+        if (!modal) return;
+
+        isPaused = !isPaused;
+
+        modal.style.display = isPaused ? 'flex' : 'none';
+    }
+
+    const music = document.getElementById('bgMenuMusic');
+    const button = document.getElementById('toggleMusic');
+
+    if (music instanceof HTMLAudioElement && button) {
+        music.volume = 0.1;
+
+        button.addEventListener('click', async () => {
+            if (music.paused) {
+                await music.play();
+            }
+            else {
+                music.pause();
+            }
+
+            button.classList.toggle('off', music.paused);
+        });
+    }
 </script>

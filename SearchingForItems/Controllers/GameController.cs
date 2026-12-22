@@ -57,17 +57,5 @@ namespace SearchingForItems.Controllers
             User currentUser = _userRepository.GetCurrentUser();
             return Ok(new { score = currentUser.Score });
         }
-        public async Task<IActionResult> AddPointsUser()
-        {
-            var userId = HttpContext.Session.GetString("UserId");
-            User currentUser = _userRepository.GetCurrentUser();
-            int userScore = currentUser.Score;
-            var result = await api.AddPointsAsync(userId, 11, userScore); // 11 - id игры
-
-            if (result == true)
-                return Ok();
-
-            return BadRequest();
-        }
     }
 }
