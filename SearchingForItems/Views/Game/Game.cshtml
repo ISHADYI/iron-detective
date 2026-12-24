@@ -315,6 +315,11 @@
         <p>Вы нашли все предметы!</p>
         <p>Ваш счет:</p>
         <div class="final-score" id="finalScore">0</div>
+        <div id="guestActions" hidden style="font:16px Arial; line-height:2">
+            <a asp-controller="Account" asp-action="Login" asp-route-roundId="@ViewBag.RoundId">Войти и сохранить баллы</a>
+            <br>
+            <a href="https://рудзынг.рф/Account/Register" target="_blank" rel="noopener noreferrer">Зарегистрироваться ↗</a>
+        </div>
         <div class="modal-buttons">
             @if (Model.Id<3) {
                 <a href="@Url.Action("Index", "Game", new { id = Model.Id + 1 })"
@@ -407,6 +412,8 @@
             if (finished) {
                 clearInterval(ticker);
                 if (data.won) {
+                    const actions = document.getElementById('guestActions');
+                    if (actions) actions.hidden = !data.canLogin;
                     const modal = document.getElementById('winModal');
                     const result = document.getElementById('finalScore');
                     if (result) {

@@ -75,6 +75,7 @@ public class GameController : Controller
         var level = locations.TryGetById(round.MissionId);
         if (level == null) return NotFound();
 
+        var rewardKey = $"reward:{owner}:{move.RoundId}";
         IActionResult State(int? hint = null) => Ok(new
         {
             score = round.Score,
@@ -85,6 +86,7 @@ public class GameController : Controller
             paused = round.Started && !round.Clock.IsRunning && !round.Finished,
             finished = round.Finished,
             won = round.Found.Count == level.Words.Count,
+            canLogin = cache.TryGetValue(rewardKey, out _),
             message = round.Message
         });
 
@@ -156,7 +158,7 @@ public class GameController : Controller
         }
 
         // Сетевой запрос выполняется один раз, уже после остановки таймера
-        var message = await SaveResult(round.SessionId, round.MissionId, points, seconds);
+        var message = await SaveResult(rewardKey, round.SessionId, round.MissionId, points, seconds);
         lock (round)
         {
             round.Message = message;
@@ -164,7 +166,7 @@ public class GameController : Controller
         }
     }
 
-    private async Task<string> SaveResult(string? sessionId, int missionId, int points, int seconds)
+    private async Task<string> SaveResult(string rewardKey, string? sessionId, int missionId, int points, int seconds)
     {
         const string guest = "Гостевой режим. Баллы на портал не отправлены.";
         if (string.IsNullOrWhiteSpace(sessionId)) return guest;
@@ -172,7 +174,12 @@ public class GameController : Controller
         try
         {
             var player = await api.GetPlayerAsync(sessionId);
-            if (player == null) return guest;
+            if (player == null)
+            {
+                var reward = new AccountController.Reward(sessionId, missionId, points, seconds);
+                cache.Set(rewardKey, reward, TimeSpan.FromMinutes(30));
+                return $"За миссию +{points}. Войди в течение 30 минут, чтобы сохранить баллы.";
+            }
 
             bool saved = await api.AddPointsAsync(sessionId, missionId, points, seconds);
             return saved

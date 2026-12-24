@@ -1,71 +1,91 @@
-﻿@model SearchingForItems.Models.Login
-
-@{
+﻿@{
     Layout = null;
 }
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Вход в Рудзынг</title>
+    <style>
+        * {
+            box-sizing: border-box
+        }
 
-<style>
-    body {
-        background: #141C30;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        height: 100vh;
-        font-family: Arial;
-    }
+        body {
+            margin: 0;
+            display: grid;
+            place-items: center;
+            min-height: 100vh;
+            background: #141c30;
+            font: 17px/1.45 Arial;
+            color: #141c30
+        }
 
-    .login-box {
-        background: white;
-        padding: 30px;
-        border-radius: 15px;
-        width: 350px;
-    }
+        main {
+            background: #fff;
+            width: min(92%,390px);
+            padding: 26px;
+            border-radius: 14px
+        }
 
-    input {
-        width: 100%;
-        padding: 12px;
-        margin-top: 10px;
-    }
+        h1 {
+            font-size: 25px;
+            margin: 0 0 12px
+        }
 
-    button {
-        width: 100%;
-        padding: 12px;
-        margin-top: 15px;
-        background: #ffd405;
-        border: none;
-        cursor: pointer;
-    }
+        input, button {
+            width: 100%;
+            font: inherit;
+            padding: 12px;
+            margin: 4px 0 14px;
+            border-radius: 6px
+        }
 
-    .error {
-        color: red;
-        margin-bottom: 10px;
-    }
-</style>
+        input {
+            border: 1px solid #718098
+        }
 
-<div class="login-box">
+        button {
+            cursor: pointer;
+            font-weight: bold;
+            background: #fdc52c;
+            border: 0
+        }
 
-    <h2>Вход</h2>
+        a {
+            display: block;
+            color: #174983;
+            margin: 9px 0
+        }
 
-    @if (ViewBag.Error != null)
-    {
-        <div class="error">
-            @ViewBag.Error
-        </div>
-    }
-
-    <form asp-action="Login" method="post">
-
-        <input asp-for="Email"
-               placeholder="Email" />
-
-        <input asp-for="Password"
-               type="password"
-               placeholder="Пароль" />
-
-        <button type="submit">
-            Войти
-        </button>
-
-    </form>
-
-</div>
+        [role=alert] {
+            color: #a32516
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Вход в Рудзынг</h1>
+        @if (ViewBag.Error != null)
+        {
+            <p role="alert">@ViewBag.Error</p>
+        }
+        @if (ViewBag.CanLogin == true)
+        {
+            @if (ViewBag.Points != null)
+            {
+                <p>Результат миссии +@ViewBag.Points. Войди, чтобы сохранить результат.</p>
+            }
+            <form asp-controller="Account" asp-action="Login" method="post" asp-antiforgery="true">
+                <input type="hidden" name="roundId" value="@ViewBag.RoundId">
+                <label>Логин<input name="login" autocomplete="username" required></label>
+                <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
+                <button type="submit">Войти</button>
+            </form>
+            <a href="https://рудзынг.рф/Account/Register" target="_blank" rel="noopener noreferrer">Регистрация на портале ↗</a>
+        }
+        <a href="/">В главное меню</a>
+    </main>
+</body>
+</html>
