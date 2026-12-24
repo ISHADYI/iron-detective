@@ -8,7 +8,7 @@ Env.Load();
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddSingleton<LocationRepository>();
-builder.Services.AddSingleton<UserRepository>();
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ApiService>();
 
 builder.Services.AddDistributedMemoryCache(); // Для хранения сессий в памяти

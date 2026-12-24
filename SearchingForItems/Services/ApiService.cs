@@ -1,5 +1,4 @@
-﻿using DotNetEnv;
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 
 namespace SearchingForItems.Services
@@ -10,19 +9,29 @@ namespace SearchingForItems.Services
 
         public ApiService()
         {
-            string apiKey = LoadApiKeyFromEnv();
-
-            this._httpClient = new HttpClient();
-            this._httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-            this._httpClient.BaseAddress = new System.Uri("http://158.160.104.26:9001");
+            _httpClient = new HttpClient();
+            _httpClient.BaseAddress = new Uri("http://127.0.0.1:9001/api/");
+            _httpClient.Timeout = TimeSpan.FromSeconds(10);
         }
 
-        /// <summary>
-        /// Загружает API ключ из .env файла
-        /// </summary>
-        private static string LoadApiKeyFromEnv()
+        // метод отправляет запрос на сервер и получает инфу об игроке
+        public async Task<PlayerResponse?> GetPlayerAsync(string sessionId)
         {
-            return Env.GetString("API_KEY");
+            if (string.IsNullOrWhiteSpace(sessionId))
+                return null;
+
+            var response = await _httpClient.GetAsync(
+                $"sessions/{Uri.EscapeDataString(sessionId)}");
+
+            response.EnsureSuccessStatusCode();
+
+            var player = await response.Content
+                .ReadFromJsonAsync<PlayerResponse>();
+
+            if (player?.UserId == null)
+                return null;
+
+            return player;
         }
 
         /// <summary>
@@ -42,19 +51,17 @@ namespace SearchingForItems.Services
             }
         }
 
-        public async Task<LoginResponse?> Login(string email, string password)
+        public async Task<PlayerResponse?> LoginAsync(string sessionId, string login, string password)
         {
-            var loginData = new { email = email, password = password };
-            var json = JsonSerializer.Serialize(loginData);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await _httpClient.PostAsJsonAsync(
+                "account/login", new { sessionId, login, password });
 
-            var response = await _httpClient.PostAsync("/api/account/login", content);
-            var responseContent = await response.Content.ReadAsStringAsync();
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                return null;
 
-            if (!response.IsSuccessStatusCode)
-                throw new Exception($"Ошибка входа: {responseContent}");
-
-            return JsonSerializer.Deserialize<LoginResponse>(responseContent);
+            response.EnsureSuccessStatusCode();
+            var player = await response.Content.ReadFromJsonAsync<PlayerResponse>();
+            return player?.UserId == null ? null : player;
         }
 
         public async Task<Game[]?> GetMyGames()
@@ -79,21 +86,25 @@ namespace SearchingForItems.Services
             return JsonSerializer.Deserialize<PointsResponse>(responseContent);
         }
 
-        public async Task<bool> AddPointsAsync(string userId, int gameId, int amount)
+        public async Task<bool> AddPointsAsync(string sessionId, int missionId, int points, int seconds)
         {
-            var pointsData = new { amount = amount };
-            var json = JsonSerializer.Serialize(pointsData);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            if (string.IsNullOrWhiteSpace(sessionId) || missionId <= 0 ||
+                points < 1 || points > 3 || seconds < 0 || seconds > 60)
+                return false;
 
-            var response = await _httpClient.PostAsync($"/api/users/{userId}/games/{gameId}/points", content);
-            var responseContent = await response.Content.ReadAsStringAsync();
-
-            if (!response.IsSuccessStatusCode)
+            var data = new
             {
-                throw new Exception($"Ошибка добавления баллов: {responseContent}");
-            }
+                missionId,
+                points,
+                deltaTime = TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss")
+            };
 
-            return true;
+            string id = Uri.EscapeDataString(sessionId);
+
+            using var response = await _httpClient.PostAsJsonAsync(
+                $"sessions/{id}/points", data);
+
+            return response.IsSuccessStatusCode;
         }
     }
 
@@ -112,5 +123,13 @@ namespace SearchingForItems.Services
     public class LoginResponse
     {
         public string userId { get; set; }
+    }
+
+    public class PlayerResponse
+    {
+        public int? UserId { get; set; }
+        public string? Name { get; set; }
+        public int Points { get; set; }
+        public string? SessionId { get; set; }
     }
 }

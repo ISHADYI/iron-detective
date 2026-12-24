@@ -1,5 +1,4 @@
-﻿@page
-@model dynamic
+﻿@model SearchingForItems.Services.PlayerResponse?
 @{
     Layout = null;
 }
@@ -132,6 +131,25 @@
 </style>
 
 <div class="main-container">
+    <div style="position:absolute; top:25px; left:20px; max-width:245px;
+        background:#141C30; color:#FDC52C; padding:10px;
+        border-radius:6px; font:bold 15px Arial;
+        overflow-wrap:anywhere;">
+
+        @if (ViewBag.PortalError == true)
+        {
+            <span>Портал недоступен</span>
+        }
+        else if (Model != null)
+        {
+            <span>@Model.Name · Баллы: @Model.Points</span>
+        }
+        else
+        {
+            <span>Гость</span>
+        }
+
+    </div>
     <div class="settings-btns">
         @* <button class="setting-btn sound-btn" aria-label="Звуковые эффекты"></button> *@
         <button id="toggleMusic" class="setting-btn music-btn off" aria-label="Фоновая музыка"></button>
