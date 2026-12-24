@@ -8,10 +8,11 @@ Env.Load();
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddSingleton<LocationRepository>();
+builder.Services.AddSingleton<MissionRepository>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ApiService>();
 
-builder.Services.AddDistributedMemoryCache(); // Äëÿ õðàíåíèÿ ñåññèé â ïàìÿòè
+builder.Services.AddDistributedMemoryCache(); // Ã„Ã«Ã¿ ÃµÃ°Ã Ã­Ã¥Ã­Ã¨Ã¿ Ã±Ã¥Ã±Ã±Ã¨Ã© Ã¢ Ã¯Ã Ã¬Ã¿Ã²Ã¨
 builder.Services.AddSession(options =>
 {
     options.IdleTimeout = TimeSpan.FromMinutes(30);
