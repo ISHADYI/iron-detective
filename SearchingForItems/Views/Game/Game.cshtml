@@ -84,7 +84,7 @@
 
     .found {
         filter: grayscale(100%);
-        pointer-events: none;
+        pointer-events: auto;
     }
 
     .words-grid {
@@ -278,10 +278,14 @@
 </style>
 
 <div class="main-container">
-    <div class="top-bar">
-        <div>Рæстæг: <span id="timer">60</span></div>
-        <div>Счет: <span id="score">0</span></div>
+    @Html.AntiForgeryToken()
+    <div class="top-bar" id="round" data-round="@ViewBag.RoundId"
+         style="align-items:center; gap:8px; font-size:12px">
+        <span>Время <span id="timer">60</span></span>
+        <button type="button" class="word-btn" id="hint" disabled>Подсказка (3)</button>
+        <span>Очки <span id="score">0</span></span>
     </div>
+    <div id="notice" role="status" style="color:#FDC52C; font:16px Arial"></div>
 
     <div class="game-wrapper">
         <div class="game-area" id="gameField">
@@ -340,108 +344,122 @@
 </audio>
 
 <script>
-    let score = 0;
-    let isPaused = false;
-    let timeLeft = 60;
-    let foundItems = 0;
-    let timerInterval = 0;
-    let busy = false;
-
     const field = document.getElementById('gameField');
-    const totalItems = document.querySelectorAll('#gameField .hidden-item').length;
+    const roundId = document.getElementById('round')?.dataset.round;
+    const token = document.querySelector('input[name="__RequestVerificationToken"]');
+    const hintButton = document.getElementById('hint');
+    const notice = document.getElementById('notice');
+    const timer = document.getElementById('timer');
+    let busy = false;
+    let paused = false;
+    let finished = false;
+    let ready = false;
+    let deadline = 0;
 
-    function openWinModal() {
-        const modal = document.getElementById('winModal');
-        const result = document.getElementById('finalScore');
-
-        if (result) result.textContent = String(score);
-        if (modal) modal.style.display = 'flex';
-    }
-
-    field?.addEventListener('click', async (event) => {
-        if (busy || isPaused || timeLeft === 0 || foundItems === totalItems)
-            return;
-
-        const item = event.target;
-
-        const isRight = item instanceof HTMLImageElement &&
-            item.classList.contains('hidden-item');
-
-        if (!isRight && item !== field) return;
-        if (isRight && item.classList.contains('found')) return;
-
+    // Время и счёт подтверждает сервер. Браузер обновляет надписи
+    async function move(kind = 'status', itemId = 0) {
+        if (busy || finished || !(token instanceof HTMLInputElement)) return;
         busy = true;
-
         try {
             const response = await fetch('/Game/ProcessClick', {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    'RequestVerificationToken': token.value
                 },
-                body: JSON.stringify(isRight)
+                body: JSON.stringify({ roundId, kind, itemId })
             });
 
-            if (!response.ok)
-                throw new Error('HTTP ' + response.status);
-
+            if (!response.ok) throw new Error('HTTP ' + response.status);
             const data = await response.json();
 
-            if (timeLeft === 0) return;
-
-            score = data.newScore;
+            ready = true;
+            paused = data.paused;
+            finished = data.finished;
+            deadline = performance.now() + data.left;
+            if (notice) notice.textContent = '';
+            if (timer) timer.textContent = String(Math.ceil(data.left / 1000));
 
             const counter = document.getElementById('score');
+            if (counter) counter.textContent = String(data.score);
 
-            if (counter)
-                counter.textContent = String(score);
+            const pause = document.getElementById('pauseModal');
+            if (pause) pause.style.display = paused ? 'flex' : 'none';
 
-            if (isRight) {
-                item.classList.add('found');
+            if (hintButton instanceof HTMLButtonElement) {
+                hintButton.textContent = 'Подсказка (' + (3 - data.hints) + ')';
+                hintButton.disabled = finished || paused || data.hints >= 3;
+            }
 
-                document.getElementById('li-' + item.dataset.id)
-                    ?.classList.add('word-found');
+            for (const id of data.found) {
+                field?.querySelector('[data-id="' + id + '"]')?.classList.add('found');
+                document.getElementById('li-' + id)?.classList.add('word-found');
+            }
 
-                foundItems++;
+            if (data.hint != null) {
+                const image = field?.querySelector('[data-id="' + data.hint + '"]');
+                image?.animate([
+                    { outline: '4px solid #FDC52C' },
+                    { outline: '4px solid transparent' }
+                ], { duration: 800, iterations: 3 });
+            }
 
-                if (foundItems === totalItems) {
-                    clearInterval(timerInterval);
-                    openWinModal();
+            if (finished) {
+                clearInterval(ticker);
+                if (data.won) {
+                    const modal = document.getElementById('winModal');
+                    const result = document.getElementById('finalScore');
+                    if (result) {
+                        result.textContent = String(data.score);
+                        const status = document.createElement('p');
+                        status.style.cssText = 'font: bold 16px Arial; color:#141C30';
+                        status.textContent = data.message;
+                        result.after(status);
+                    }
+                    if (modal) modal.style.display = 'flex';
+                } else {
+                    if (notice) notice.textContent = data.message + ' Нажми F5 для новой игры.';
                 }
             }
-        }
-        catch (error) {
-            console.error('Ошибка подсчёта очков:', error);
-        }
-        finally {
+        } catch (error) {
+            console.error(error);
+            ready = false;
+            if (notice) notice.textContent = 'Ошибка связи с игрой. Обнови страницу для новой попытки.';
+            if (paused) alert('Ошибка связи. Обнови страницу для новой попытки.');
+        } finally {
             busy = false;
+        }
+    }
+
+    field?.addEventListener('click', event => {
+        if (!ready || paused || performance.now() >= deadline) return;
+        const item = event.target;
+        if (item === field) {
+            move('miss');
+        } else if (item instanceof HTMLImageElement &&
+            item.classList.contains('hidden-item') &&
+            !item.classList.contains('found')) {
+            move('item', Number(item.dataset.id));
         }
     });
 
-    timerInterval = window.setInterval(() => {
-        if (isPaused || timeLeft === 0) return;
-
-        timeLeft--;
-
-        const timer = document.getElementById('timer');
-
-        if (timer)
-            timer.textContent = String(timeLeft);
-
-        if (timeLeft === 0) {
-            clearInterval(timerInterval);
-            alert('Время вышло! Игра окончена.');
-        }
-    }, 1000);
+    hintButton?.addEventListener('click', () => {
+        if (ready && !paused) move('hint');
+    });
 
     function togglePause() {
-        const modal = document.getElementById('pauseModal');
-
-        if (!modal) return;
-
-        isPaused = !isPaused;
-
-        modal.style.display = isPaused ? 'flex' : 'none';
+        if (ready) move(paused ? 'resume' : 'pause');
     }
+
+    const ticker = window.setInterval(() => {
+        if (!ready || paused || finished) return;
+        const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+        if (timer) timer.textContent = String(left);
+        if (left === 0 && !busy) move('status');
+    }, 200);
+
+    move('start');
+
 
     const music = document.getElementById('bgMenuMusic');
     const button = document.getElementById('toggleMusic');
