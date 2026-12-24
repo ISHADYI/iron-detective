@@ -51,19 +51,17 @@ namespace SearchingForItems.Services
             }
         }
 
-        public async Task<LoginResponse?> Login(string email, string password)
+        public async Task<PlayerResponse?> LoginAsync(string sessionId, string login, string password)
         {
-            var loginData = new { email = email, password = password };
-            var json = JsonSerializer.Serialize(loginData);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await _httpClient.PostAsJsonAsync(
+                "account/login", new { sessionId, login, password });
 
-            var response = await _httpClient.PostAsync("/api/account/login", content);
-            var responseContent = await response.Content.ReadAsStringAsync();
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                return null;
 
-            if (!response.IsSuccessStatusCode)
-                throw new Exception($"Ошибка входа: {responseContent}");
-
-            return JsonSerializer.Deserialize<LoginResponse>(responseContent);
+            response.EnsureSuccessStatusCode();
+            var player = await response.Content.ReadFromJsonAsync<PlayerResponse>();
+            return player?.UserId == null ? null : player;
         }
 
         public async Task<Game[]?> GetMyGames()
